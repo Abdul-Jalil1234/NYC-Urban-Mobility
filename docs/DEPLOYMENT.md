@@ -96,7 +96,20 @@ Then open the site root and check that the charts, heatmap and trip table fill i
 
 ## Recommended hardening (5 minutes)
 
-The website never writes data, so give it a role that cannot. After the first load, run `database/readonly_role.sql` in the database console (change the password first), then set `DATABASE_URL` in Vercel to that role's pooled connection string. Keep the owner credentials only on your computer for the loader. The API already opens every connection in a read-only transaction, so this is a second layer.
+The website never writes data, so give it a database user that cannot. Do this **after** the first load, because the tables must exist first.
+
+1. **Create the user.** Open `database/readonly_role.sql` and replace `CHANGE_ME_STRONG_PASSWORD` with a long random password. Use only letters and digits so you never have to URL-encode it. Paste the whole file into the Neon **SQL Editor** and run it.
+2. **Build its connection string.** Take your *pooled* URL (the host contains `-pooler`) and change only the user and password:
+
+   ```
+   postgresql://nyc_app_reader:YOUR_NEW_PASSWORD@ep-xxxx-pooler.region.aws.neon.tech/neondb?sslmode=require
+   ```
+
+   The host and the database name (often `neondb`) stay exactly as they were.
+3. **Give it to the website.** In Vercel, **Settings → Environment Variables**, add a new variable named `APP_DATABASE_URL` with that string, for Production. The app uses `APP_DATABASE_URL` first when it exists, so you don't have to touch the `DATABASE_URL` that the Neon integration manages. Redeploy.
+4. **Check it.** `/api/health` should still return `ok`. To prove the user is read-only, run `psql "<that connection string>" -c "DELETE FROM trips"` (or use any SQL client). It must fail with "permission denied".
+
+Keep the owner credentials (`DATABASE_URL_UNPOOLED`) only on your computer for the loader. The API also opens every connection in a read-only transaction, so this is a second layer of protection.
 
 Never commit `.env`. It is already in `.gitignore`. If a connection string ever leaks, rotate the password in the Neon console.
 

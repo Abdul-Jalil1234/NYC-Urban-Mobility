@@ -58,9 +58,21 @@ class TestCleaning(unittest.TestCase):
         self.assertEqual(clean_record(bad_pax, seen)[1], "passenger_count_out_of_range")
 
 
+class TestConnectionStringPriority(unittest.TestCase):
+    def test_app_database_url_overrides_integration_managed_variables(self):
+        from backend.db import resolve_database_url
+
+        env = {"APP_DATABASE_URL": "postgresql://reader@h/db", "DATABASE_URL": "postgresql://owner@h/db"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(resolve_database_url(), "postgresql://reader@h/db")
+        with mock.patch.dict(os.environ, {"DATABASE_URL": "postgresql://owner@h/db"}, clear=True):
+            self.assertEqual(resolve_database_url(), "postgresql://owner@h/db")
+
+
 class TestConfigurationErrors(unittest.TestCase):
     def test_missing_database_returns_503_json(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "POSTGRES_URL")}
+        hidden = ("APP_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")
+        env = {k: v for k, v in os.environ.items() if k not in hidden}
         with mock.patch.dict(os.environ, env, clear=True):
             client = create_app().test_client()
             resp = client.get("/api/health")

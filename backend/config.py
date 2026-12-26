@@ -14,9 +14,11 @@ EXCLUDED_LOG_PATH = LOGS_DIR / "excluded_records.jsonl"
 CLEANING_REPORT_PATH = LOGS_DIR / "cleaning_report.json"
 
 # Environment variables that may hold the Postgres connection string, in priority order.
-# `DATABASE_URL` is what the Vercel/Neon integration injects (pooled connection).
+# `APP_DATABASE_URL` is an optional override for the website (for example the read-only role's
+# URL), useful because Vercel's Neon integration manages `DATABASE_URL` itself.
+# `DATABASE_URL` is what the integration injects (pooled connection).
 # The *_UNPOOLED variant is a direct connection, preferred for bulk loading.
-APP_DB_ENV_VARS = ("DATABASE_URL", "POSTGRES_URL")
+APP_DB_ENV_VARS = ("APP_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")
 LOADER_DB_ENV_VARS = ("DATABASE_URL_UNPOOLED", "POSTGRES_URL_NON_POOLING", "DATABASE_URL", "POSTGRES_URL")
 
 # Per-request safety limits for the public API.
