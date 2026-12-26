@@ -38,11 +38,21 @@ You need Python 3.10+ and the Kaggle `train.csv` (or `train.zip`) from the NYC T
 git clone https://github.com/Abdul-Jalil1234/NYC-Urban-Mobility.git
 cd NYC-Urban-Mobility
 python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 
-cp .env.example .env               # Windows: copy .env.example .env
+cp .env.example .env
 ```
+
+**Windows differences** (use `python` instead of `python3` everywhere in this guide):
+
+| Shell | Create and activate the environment | Copy the env file |
+|---|---|---|
+| Git Bash | `python -m venv .venv` then `source .venv/Scripts/activate` | `cp .env.example .env` |
+| PowerShell | `python -m venv .venv` then `.venv\Scripts\Activate.ps1` | `copy .env.example .env` |
+| cmd | `python -m venv .venv` then `.venv\Scripts\activate.bat` | `copy .env.example .env` |
+
+Windows virtual environments use a `Scripts` folder, not `bin`. If `python` opens the Microsoft Store, install Python 3.10+ from python.org and tick "Add to PATH". When you pass the dataset path, forward slashes in quotes work everywhere, for example `--input "C:/Users/you/Downloads/train.csv"`.
 
 Open `.env` and paste your connection strings (copy them from Vercel: **Storage → your database → .env.local** tab, or from the Neon console). Then run:
 
