@@ -183,10 +183,14 @@ function initMap() {
     return;
   }
   nycMap = L.map("nycMap", { zoomControl: true }).setView([40.735, -73.945], 11);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap contributors",
-    maxZoom: 18,
+  // CARTO's free OSM-based basemap: no Referer requirement, unlike tile.openstreetmap.org,
+  // which blocks many hosted sites. Dark/light styling is applied by CSS filters.
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    subdomains: "abcd",
+    maxZoom: 19,
   }).addTo(nycMap);
+  setTimeout(() => nycMap.invalidateSize(), 300);
   mapLayerGroup = L.layerGroup().addTo(nycMap);
 }
 
