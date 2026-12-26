@@ -98,7 +98,7 @@ Then open the site root and check that the charts, heatmap and trip table fill i
 
 The website never writes data, so give it a database user that cannot. Do this **after** the first load, because the tables must exist first.
 
-1. **Create the user.** Open `database/readonly_role.sql` and replace `CHANGE_ME_STRONG_PASSWORD` with a long random password. Use only letters and digits so you never have to URL-encode it. Paste the whole file into the Neon **SQL Editor** and run it.
+1. **Create the user.** Copy the contents of `database/readonly_role.sql` into the Neon **SQL Editor**. There, replace `CHANGE_ME_STRONG_PASSWORD` with a long random password (letters and digits only, so you never have to URL-encode it) and run it. **Do not save the real password into the file or commit it.** This repository is public, and anything committed stays in the git history.
 2. **Build its connection string.** Take your *pooled* URL (the host contains `-pooler`) and change only the user and password:
 
    ```

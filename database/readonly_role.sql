@@ -5,9 +5,11 @@
 -- the loader script only, and put the read-only role's connection string in Vercel.
 --
 -- Run once, as the database owner, AFTER the first data load (so the tables exist).
--- Replace CHANGE_ME_STRONG_PASSWORD before running. Never commit a real password.
+-- Replace CHANGE_ME_STRONG_PASSWORD before running, but do it in the database console's SQL editor,
+-- NOT in this file. This repository is public: a password saved here is visible to everyone and
+-- stays in the git history even after it is removed.
 
-CREATE ROLE nyc_app_reader LOGIN PASSWORD '0f21b31ae2ee2b5f0f00bdb5e45773528dcad060bc20df55e153a22892a5ef1a';
+CREATE ROLE nyc_app_reader LOGIN PASSWORD 'CHANGE_ME_STRONG_PASSWORD';
 
 GRANT USAGE ON SCHEMA public TO nyc_app_reader;
 GRANT SELECT ON vendors, zones, time_slots, trips, etl_runs TO nyc_app_reader;
