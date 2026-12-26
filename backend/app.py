@@ -101,9 +101,31 @@ def create_app(database_url: Optional[str] = None) -> Flask:
             "detail": "The query took too long. Try narrowing the filters.",
         }), 504
 
+    @app.errorhandler(psycopg.errors.UndefinedTable)
+    def handle_empty_database(exc):
+        logger.error("Database has no tables: %s", exc)
+        return jsonify({
+            "error": "database_empty",
+            "detail": "No data loaded yet. Run scripts/load_data.py (docs/DEPLOYMENT.md, step 3).",
+        }), 503
+
+    @app.errorhandler(psycopg.errors.InsufficientPrivilege)
+    def handle_permissions(exc):
+        logger.error("Database permission problem: %s", exc)
+        return jsonify({
+            "error": "database_permissions",
+            "detail": "The database user cannot read the tables. Check the read-only role setup.",
+        }), 503
+
     @app.errorhandler(psycopg.OperationalError)
     def handle_db_unavailable(exc):
         logger.error("Database unavailable: %s", exc)
+        message = str(exc).lower()
+        if "authentication failed" in message or ('role "' in message and "does not exist" in message):
+            return jsonify({
+                "error": "database_auth_failed",
+                "detail": "The database rejected the username or password in the connection string.",
+            }), 503
         return jsonify({
             "error": "database_unavailable",
             "detail": "The database is waking up or unreachable. Please retry in a few seconds.",

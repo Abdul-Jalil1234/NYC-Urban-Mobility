@@ -69,6 +69,50 @@ class TestConnectionStringPriority(unittest.TestCase):
             self.assertEqual(resolve_database_url(), "postgresql://owner@h/db")
 
 
+class TestDatabaseErrorMapping(unittest.TestCase):
+    """Each database failure must produce a distinct, actionable JSON error (no database needed)."""
+
+    def _get(self, exc):
+        import psycopg  # noqa: F401  (imported here so the class has no hard dependency at import)
+
+        client = create_app(database_url="postgresql://x@localhost/none").test_client()
+        with mock.patch("backend.app.get_connection", side_effect=exc):
+            return client.get("/api/health")
+
+    def test_empty_database(self):
+        import psycopg
+
+        resp = self._get(psycopg.errors.UndefinedTable('relation "etl_runs" does not exist'))
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.get_json()["error"], "database_empty")
+
+    def test_missing_permissions(self):
+        import psycopg
+
+        resp = self._get(psycopg.errors.InsufficientPrivilege("permission denied for table trips"))
+        self.assertEqual(resp.get_json()["error"], "database_permissions")
+
+    def test_bad_password(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError('FATAL: password authentication failed for user "x"'))
+        self.assertEqual(resp.get_json()["error"], "database_auth_failed")
+        # The raw driver message (which can name the user) must never be echoed to visitors.
+        self.assertNotIn('user "x"', resp.get_data(as_text=True))
+
+    def test_unknown_user(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError('FATAL: role "nobody" does not exist'))
+        self.assertEqual(resp.get_json()["error"], "database_auth_failed")
+
+    def test_unreachable_database(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError("connection timeout expired"))
+        self.assertEqual(resp.get_json()["error"], "database_unavailable")
+
+
 class TestConfigurationErrors(unittest.TestCase):
     def test_missing_database_returns_503_json(self):
         hidden = ("APP_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")

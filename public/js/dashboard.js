@@ -81,15 +81,28 @@ function clearFilterInputs() {
 
 async function fetchJson(url, attempt = 0) {
   const res = await fetch(url);
-  // 503/504 usually means the serverless database is waking from idle: retry briefly.
-  if ((res.status === 503 || res.status === 504) && attempt < 2) {
+  if (res.ok) {
+    return res.json();
+  }
+
+  let body = {};
+  try {
+    body = await res.json();
+  } catch (_) {
+    /* the error response was not JSON */
+  }
+
+  // Retry only while a serverless database may be waking from idle. Configuration problems
+  // (no data, bad password, missing permissions) will not fix themselves, so fail fast.
+  const transient = res.status === 504 || body.error === "database_unavailable";
+  if (transient && attempt < 2) {
     await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
     return fetchJson(url, attempt + 1);
   }
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} for ${url}`);
-  }
-  return res.json();
+
+  const err = new Error(`HTTP ${res.status} for ${url}`);
+  err.apiDetail = body.detail || "";
+  throw err;
 }
 
 async function loadMetadata() {
@@ -1069,6 +1082,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   } catch (err) {
     console.error("Dashboard failed to load:", err);
     const badge = document.getElementById("dbStatusBadge");
-    if (badge) badge.textContent = "Database unavailable. Please refresh in a moment.";
+    if (badge) {
+      badge.textContent = err.apiDetail
+        ? `Database problem: ${err.apiDetail}`
+        : "Database unavailable. Please refresh in a moment.";
+    }
   }
 });
