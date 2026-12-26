@@ -1,0 +1,120 @@
+# Deploying to Vercel with a hosted PostgreSQL database
+
+This guide takes you from this repository to a public link where anyone can filter trips and read the analytics. Total time: about 20 minutes, most of it the one-off data load.
+
+**How it fits together**
+
+```
+Browser ──► Vercel CDN ──► public/  (dashboard HTML, CSS, JS, images)
+                │
+                └─► /api/*  ──► Vercel Python function (Flask) ──► PostgreSQL (Neon)
+                                   │  read-only queries
+                                   └─ responses cached on the CDN
+```
+
+The website only **reads** from the database. The data is loaded once from your own computer with `scripts/load_data.py`.
+
+---
+
+## Step 1. Import the repository into Vercel
+
+1. In Vercel, choose **Add New → Project** and import `Abdul-Jalil1234/NYC-Urban-Mobility`.
+2. Leave the settings as detected. The framework preset should read **Flask**. There is no build command and no output directory to set.
+3. Click **Deploy**. The first deploy succeeds, but the API reports "database not configured" until step 2 is done. That is expected.
+
+## Step 2. Create the database
+
+1. Open your Vercel project, go to **Storage**, choose **Create Database**, and pick **Neon (Postgres)**. The free plan is enough: the full dataset takes roughly 300 MB.
+2. Connect it to the project for **Production** (and Preview if you want). Vercel adds the connection variables to your project automatically, including:
+   - `DATABASE_URL`: the pooled connection the website uses
+   - `DATABASE_URL_UNPOOLED`: the direct connection the loader prefers
+3. Any other PostgreSQL provider works too (Supabase, Railway, and so on). Just set `DATABASE_URL` yourself in **Settings → Environment Variables**.
+
+## Step 3. Load the data (once, from your computer)
+
+You need Python 3.10+ and the Kaggle `train.csv` (or `train.zip`) from the NYC Taxi Trip Duration competition.
+
+```bash
+git clone https://github.com/Abdul-Jalil1234/NYC-Urban-Mobility.git
+cd NYC-Urban-Mobility
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+cp .env.example .env               # Windows: copy .env.example .env
+```
+
+Open `.env` and paste your connection strings (copy them from Vercel: **Storage → your database → .env.local** tab, or from the Neon console). Then run:
+
+```bash
+python3 scripts/load_data.py --input path/to/train.csv
+```
+
+What to expect:
+
+- It prints progress every 100,000 rows and finishes in a few minutes. The cleaning rules and exclusion counts are saved in the database and shown in the dashboard's **Data Quality Report**.
+- It runs as **one all-or-nothing transaction**. If your connection drops halfway, nothing is changed. Just run it again.
+- Running it again later **replaces** the data. While a reload is running, the live site can briefly be slow. Do reloads at a quiet time.
+- To try a small load first, add `--limit 100000`.
+
+Check the result in the database console:
+
+```sql
+SELECT COUNT(*) FROM trips;
+SELECT pg_size_pretty(pg_database_size(current_database()));
+```
+
+## Step 4. Production settings
+
+In Vercel, open **Settings → Environment Variables** and add:
+
+| Variable | Value | Why |
+|---|---|---|
+| `API_CACHE_SECONDS` | `3600` | The data never changes between loads, so the CDN can serve repeated queries instantly and the database rarely wakes up. |
+
+Then **redeploy** (Deployments → the latest one → Redeploy). A redeploy also clears the CDN cache, so do it after every data reload.
+
+## Step 5. Verify
+
+Open `https://<your-project>.vercel.app/api/health`. You should see something like:
+
+```json
+{"status": "ok", "trip_count": 1384476, "zone_count": 14, "database": "PostgreSQL"}
+```
+
+Then open the site root and check that the charts, heatmap and trip table fill in. The first request after a quiet period can take a few extra seconds while the free database wakes up. The dashboard retries automatically.
+
+## Recommended hardening (5 minutes)
+
+The website never writes data, so give it a role that cannot. After the first load, run `database/readonly_role.sql` in the database console (change the password first), then set `DATABASE_URL` in Vercel to that role's pooled connection string. Keep the owner credentials only on your computer for the loader. The API already opens every connection in a read-only transaction, so this is a second layer.
+
+Never commit `.env`. It is already in `.gitignore`. If a connection string ever leaks, rotate the password in the Neon console.
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `/api/health` returns `database_not_configured` | `DATABASE_URL` is not set for the environment you are viewing. Check **Settings → Environment Variables** and redeploy. |
+| `/api/health` returns `database_unavailable` | The free database is waking up. Retry after a few seconds. Also confirm the URL ends with `?sslmode=require`. |
+| Dashboard shows "0 trips" or empty charts | The loader has not run against this database, or it ran against a different one. Run the SQL check in step 3. |
+| `query_timeout` (HTTP 504) | A filter combination is slower than 25 s. Tighten the filters or raise `STATEMENT_TIMEOUT_MS`. |
+| Loader: `connection ... closed` | Use the **unpooled** URL for the loader. Poolers are meant for the website, not for a long bulk load. |
+| Map is grey with no streets | The OpenStreetMap tile server was blocked or rate limited. The rest of the dashboard is unaffected. |
+| Old numbers after a reload | Redeploy to clear the CDN cache (step 4). |
+
+## Local development
+
+```bash
+docker compose up -d                                   # local PostgreSQL
+export DATABASE_URL=postgresql://nyc:nyc@localhost:5432/nyc
+python3 scripts/generate_sample_data.py --rows 50000 --output data/sample.csv
+python3 scripts/load_data.py --input data/sample.csv
+python3 backend/app.py                                 # http://127.0.0.1:5000
+```
+
+Run the tests against a throwaway database (they replace its `trips` table):
+
+```bash
+export TEST_DATABASE_URL=postgresql://nyc:nyc@localhost:5432/nyc
+python3 -m unittest discover -s tests -v
+```
