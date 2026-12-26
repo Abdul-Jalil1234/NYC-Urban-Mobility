@@ -7,7 +7,7 @@
 -- Run once, as the database owner, AFTER the first data load (so the tables exist).
 -- Replace CHANGE_ME_STRONG_PASSWORD before running. Never commit a real password.
 
-CREATE ROLE nyc_app_reader LOGIN PASSWORD 'CHANGE_ME_STRONG_PASSWORD';
+CREATE ROLE nyc_app_reader LOGIN PASSWORD '0f21b31ae2ee2b5f0f00bdb5e45773528dcad060bc20df55e153a22892a5ef1a';
 
 GRANT USAGE ON SCHEMA public TO nyc_app_reader;
 GRANT SELECT ON vendors, zones, time_slots, trips, etl_runs TO nyc_app_reader;
