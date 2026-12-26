@@ -115,10 +115,24 @@ Never commit `.env`. It is already in `.gitignore`. If a connection string ever 
 
 ## Troubleshooting
 
+**First, test the connection string from your computer.** This prints the exact error, which the website hides from visitors:
+
+```bash
+python scripts/check_db.py --db-url "<the exact string you put in Vercel>"
+```
+
+It shows the host, database, user and SSL setting it parsed (never the password), whether it can connect, which tables exist, and whether that user can delete data. The website's own log line is in Vercel under **Logs** (filter for `/api/health`).
+
 | Symptom | Likely cause and fix |
 |---|---|
 | `/api/health` returns `database_not_configured` | `DATABASE_URL` is not set for the environment you are viewing. Check **Settings → Environment Variables** and redeploy. |
-| `/api/health` returns `database_unavailable` | The free database is waking up. Retry after a few seconds. Also confirm the URL ends with `?sslmode=require`. |
+| `/api/health` returns `database_unavailable` | The free database is waking up (retry in a few seconds), or the host is unreachable. Run `scripts/check_db.py` with the same string. |
+| `database_bad_host` | Typo in the host name of the connection string. Copy it again from the Neon console. |
+| `database_bad_name` | The database name at the end of the string does not exist (Neon's default is usually `neondb`). |
+| `database_ssl` | The string must end with `?sslmode=require`. |
+| `database_empty` | No tables yet. Run the loader (step 3). |
+| `database_auth_failed` | Wrong user or password. Re-check, and URL-encode special characters in the password. |
+| `database_permissions` | The user cannot read the tables. Re-run the GRANT lines in `database/readonly_role.sql` after loading data. |
 | Dashboard shows "0 trips" or empty charts | The loader has not run against this database, or it ran against a different one. Run the SQL check in step 3. |
 | `query_timeout` (HTTP 504) | A filter combination is slower than 25 s. Tighten the filters or raise `STATEMENT_TIMEOUT_MS`. |
 | Loader: `connection ... closed` | Use the **unpooled** URL for the loader. Poolers are meant for the website, not for a long bulk load. |

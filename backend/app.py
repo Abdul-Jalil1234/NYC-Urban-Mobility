@@ -58,6 +58,38 @@ class AppJSONProvider(DefaultJSONProvider):
     sort_keys = False
 
 
+def classify_connection_error(message: str):
+    """Map a low-level connection failure to a short, safe (error_code, detail) pair."""
+    m = message.lower()
+    if "authentication failed" in m or ('role "' in m and "does not exist" in m):
+        return (
+            "database_auth_failed",
+            "The database rejected the username or password in the connection string.",
+        )
+    if 'database "' in m and "does not exist" in m:
+        return (
+            "database_bad_name",
+            "The database name in the connection string does not exist.",
+        )
+    if any(k in m for k in (
+        "translate host name", "failed to resolve", "name or service not known",
+        "nodename nor servname", "name resolution",
+    )):
+        return (
+            "database_bad_host",
+            "The database host in the connection string could not be found. Check for typos.",
+        )
+    if "ssl" in m or "tls" in m or "insecure" in m:
+        return (
+            "database_ssl",
+            "The connection needs SSL. Make sure the string ends with ?sslmode=require.",
+        )
+    return (
+        "database_unavailable",
+        "The database is waking up or unreachable. Please retry in a few seconds.",
+    )
+
+
 def create_app(database_url: Optional[str] = None) -> Flask:
     """Application factory so tests and production can configure the database cleanly."""
     app = Flask(__name__, static_folder=str(PUBLIC_DIR), static_url_path="")
@@ -119,17 +151,11 @@ def create_app(database_url: Optional[str] = None) -> Flask:
 
     @app.errorhandler(psycopg.OperationalError)
     def handle_db_unavailable(exc):
+        # The full driver message goes to the server log only; visitors get a short, safe
+        # classification so the cause can be found without exposing connection details.
         logger.error("Database unavailable: %s", exc)
-        message = str(exc).lower()
-        if "authentication failed" in message or ('role "' in message and "does not exist" in message):
-            return jsonify({
-                "error": "database_auth_failed",
-                "detail": "The database rejected the username or password in the connection string.",
-            }), 503
-        return jsonify({
-            "error": "database_unavailable",
-            "detail": "The database is waking up or unreachable. Please retry in a few seconds.",
-        }), 503
+        error, detail = classify_connection_error(str(exc))
+        return jsonify({"error": error, "detail": detail}), 503
 
     @app.errorhandler(Exception)
     def handle_unexpected(exc):

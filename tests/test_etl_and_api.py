@@ -106,6 +106,24 @@ class TestDatabaseErrorMapping(unittest.TestCase):
         resp = self._get(psycopg.OperationalError('FATAL: role "nobody" does not exist'))
         self.assertEqual(resp.get_json()["error"], "database_auth_failed")
 
+    def test_bad_host_name(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError('could not translate host name "ep-typo" to address'))
+        self.assertEqual(resp.get_json()["error"], "database_bad_host")
+
+    def test_bad_database_name(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError('FATAL: database "nope" does not exist'))
+        self.assertEqual(resp.get_json()["error"], "database_bad_name")
+
+    def test_ssl_required(self):
+        import psycopg
+
+        resp = self._get(psycopg.OperationalError("connection is insecure (try using sslmode=require)"))
+        self.assertEqual(resp.get_json()["error"], "database_ssl")
+
     def test_unreachable_database(self):
         import psycopg
 
